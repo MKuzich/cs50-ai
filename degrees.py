@@ -1,5 +1,6 @@
 import csv
 import sys
+from collections import deque
 
 from util import Node, StackFrontier, QueueFrontier
 
@@ -91,9 +92,36 @@ def shortest_path(source, target):
 
     If no possible path, returns None.
     """
+    if source == target:
+        return []
 
-    # TODO
-    raise NotImplementedError
+    # Breadth-first search guarantees the first path found is the shortest.
+    # A deque gives O(1) pops; `seen` replaces the O(n) contains_state check.
+    frontier = deque([Node(state=source, parent=None, action=None)])
+    seen = {source}
+
+    while frontier:
+        node = frontier.popleft()
+
+        for movie_id, person_id in neighbors_for_person(node.state):
+            if person_id in seen:
+                continue
+
+            child = Node(state=person_id, parent=node, action=movie_id)
+
+            # Goal test on insertion: return as soon as the target is reached
+            if person_id == target:
+                path = []
+                while child.parent is not None:
+                    path.append((child.action, child.state))
+                    child = child.parent
+                path.reverse()
+                return path
+
+            seen.add(person_id)
+            frontier.append(child)
+
+    return None
 
 
 def person_id_for_name(name):
