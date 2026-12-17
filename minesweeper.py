@@ -105,27 +105,34 @@ class Sentence():
         """
         Returns the set of all cells in self.cells known to be mines.
         """
-        raise NotImplementedError
+        if len(self.cells) == self.count:
+            return self.cells.copy()
+        return set()
 
     def known_safes(self):
         """
         Returns the set of all cells in self.cells known to be safe.
         """
-        raise NotImplementedError
+        if self.count == 0:
+            return self.cells.copy()
+        return set()
 
     def mark_mine(self, cell):
         """
         Updates internal knowledge representation given the fact that
         a cell is known to be a mine.
         """
-        raise NotImplementedError
+        if cell in self.cells:
+            self.cells.remove(cell)
+            self.count -= 1
 
     def mark_safe(self, cell):
         """
         Updates internal knowledge representation given the fact that
         a cell is known to be safe.
         """
-        raise NotImplementedError
+        if cell in self.cells:
+            self.cells.remove(cell)
 
 
 class MinesweeperAI():
@@ -182,7 +189,77 @@ class MinesweeperAI():
             5) add any new sentences to the AI's knowledge base
                if they can be inferred from existing knowledge
         """
-        raise NotImplementedError
+        self.moves_made.add(cell)
+        self.mark_safe(cell)
+
+        # Only cells of undetermined state belong in the new sentence,
+        # so mines that are already known are subtracted from the count
+        neighbors = self.neighbors(cell)
+        unknown = neighbors - self.safes - self.mines
+        self.add_sentence(Sentence(unknown, count - len(neighbors & self.mines)))
+
+        # Any change may allow further conclusions, so repeat until none are left
+        while self.mark_known_cells() or self.infer_sentences():
+            pass
+
+    def neighbors(self, cell):
+        """
+        Returns the set of all cells within one row and column
+        of the given cell, not including the cell itself.
+        """
+        i, j = cell
+        rows = range(max(i - 1, 0), min(i + 2, self.height))
+        cols = range(max(j - 1, 0), min(j + 2, self.width))
+        return set(itertools.product(rows, cols)) - {cell}
+
+    def add_sentence(self, sentence):
+        """
+        Adds a sentence to the knowledge base, unless it is empty or
+        already known. Returns True if the sentence was added.
+        """
+        if not sentence.cells or sentence in self.knowledge:
+            return False
+        self.knowledge.append(sentence)
+        return True
+
+    def mark_known_cells(self):
+        """
+        Marks all cells that individual sentences prove to be safe or mines.
+        Returns True if any cell was marked.
+        """
+        safes = set()
+        mines = set()
+        for sentence in self.knowledge:
+            safes |= sentence.known_safes()
+            mines |= sentence.known_mines()
+
+        for cell in safes:
+            self.mark_safe(cell)
+        for cell in mines:
+            self.mark_mine(cell)
+
+        # Marking shrinks sentences, which can leave empty ones and duplicates
+        sentences = self.knowledge
+        self.knowledge = []
+        for sentence in sentences:
+            self.add_sentence(sentence)
+
+        return bool(safes or mines)
+
+    def infer_sentences(self):
+        """
+        Adds new sentences using the subset rule: if set1 = count1,
+        set2 = count2 and set1 is a subset of set2, then
+        set2 - set1 = count2 - count1. Returns True if any were added.
+        """
+        inferred = [
+            Sentence(b.cells - a.cells, b.count - a.count)
+            for a, b in itertools.permutations(self.knowledge, 2)
+            if a.cells < b.cells
+        ]
+
+        # A list, not a generator, so that every sentence gets added
+        return any([self.add_sentence(sentence) for sentence in inferred])
 
     def make_safe_move(self):
         """
@@ -193,7 +270,7 @@ class MinesweeperAI():
         This function may use the knowledge in self.mines, self.safes
         and self.moves_made, but should not modify any of those values.
         """
-        raise NotImplementedError
+        return next(iter(self.safes - self.moves_made), None)
 
     def make_random_move(self):
         """
@@ -202,4 +279,6 @@ class MinesweeperAI():
             1) have not already been chosen, and
             2) are not known to be mines
         """
-        raise NotImplementedError
+        cells = set(itertools.product(range(self.height), range(self.width)))
+        options = cells - self.moves_made - self.mines
+        return random.choice(list(options)) if options else None
